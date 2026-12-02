@@ -336,14 +336,14 @@ function solvePuzzle(p, budget) {
 
 const I = process.env.MAKEFUN_INPUT_DIR ?? '/input';
 const O = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
-const GLOBAL_WORK = 850000;
+const GLOBAL_WORK = 650000;
 const ids = readdirSync(I).sort();
 const puzzles = ids.map((id) => ({ id, p: readPuzzle(readFileSync(join(I, id, 'puzzle.txt'), 'utf8')) }));
 const results = new Map();
 let spent = 0;
 for (const { id, p } of puzzles) {
   const cells = p.width * p.height;
-  const slice = cells < 1000 ? 40000 : cells < 2500 ? 340000 : 120000;
+  const slice = cells < 1000 ? 40000 : cells < 2500 ? 340000 : 80000;
   const r = solvePuzzle(p, Math.min(slice, GLOBAL_WORK - spent));
   spent += r.work;
   results.set(id, r);
