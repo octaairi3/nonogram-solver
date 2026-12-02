@@ -1,6 +1,7 @@
 // Nonogram solver: loopy belief propagation over row/column automaton
 // factors, batch decimation of the most polarized cells with exact
-// line-DP propagation after every batch, and a probing DFS finish.
+// line-DP propagation after every batch, and a probing DFS finish
+// whose branching cell is chosen by probe deduction counts.
 // All budgets are counted in work units (line solves and BP sweeps),
 // never the clock, and every random choice comes from a generator
 // seeded by the puzzle itself, so two runs write the same bytes.
@@ -453,6 +454,7 @@ class Solver {
       if (!cells.length) { this.trackConflicts = false; return this.verify(); }
       cells.sort((a, b) => Math.abs(this.belief[b] - 0.5) - Math.abs(this.belief[a] - 0.5));
       let branched = false;
+      let bestCell = -1, bestScore = -1;
       for (const cell of cells.slice(0, 24)) {
         this.work += 400;
         if (this.grid[cell] !== U) continue;
@@ -476,6 +478,8 @@ class Solver {
         const dedE = new Map();
         for (let t = mark; t < this.trail.length; t++) dedE.set(this.trail[t], this.grid[this.trail[t]]);
         this.undo(mark);
+        const bScore = (dedF.size + 1) * (dedE.size + 1) + Math.abs(this.belief[cell] - 0.5);
+        if (bScore > bestScore) { bestScore = bScore; bestCell = cell; }
         let inter = false;
         for (const [c, v] of dedF) if (dedE.get(c) === v && this.grid[c] === U) { this.set(c, v); inter = true; }
         if (inter) { st = this.propagate(); if (st === 'solved') { this.trackConflicts = false; return true; } if (st === 'contradiction') break; branched = true; }
@@ -483,7 +487,8 @@ class Solver {
       if (st === 'contradiction') { if (!backtrack()) { this.trackConflicts = false; return false; } st = this.propagate(); if (st === 'solved') { this.trackConflicts = false; return true; } continue; }
       if (branched) continue;
       let bc = -1, bp = -1;
-      for (let i = 0; i < this.grid.length; i++) if (this.grid[i] === U) {
+      if (bestCell >= 0 && this.grid[bestCell] === U) bc = bestCell;
+      else for (let i = 0; i < this.grid.length; i++) if (this.grid[i] === U) {
         const pol = Math.abs(this.belief[i] - 0.5);
         if (pol > bp) { bp = pol; bc = i; }
       }
@@ -580,10 +585,11 @@ class Solver {
 
 const I = process.env.MAKEFUN_INPUT_DIR ?? '/input';
 const O = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
-// Work units are roughly automaton state visits; this machine runs
-// about 150M a second, so the cap lands near 30 seconds of the
+// Work units are roughly automaton state visits; measured locally
+// at about 50M a second on hard sets, so the cap lands near 33
+// seconds locally and keeps the slower server sandbox inside the
 // 60-second wall even if every attempt is spent.
-const GLOBAL_WORK = 2300000000;
+const GLOBAL_WORK = 1650000000;
 const ids = readdirSync(I).sort();
 const puzzles = ids.map((id) => ({ id, p: readPuzzle(readFileSync(join(I, id, 'puzzle.txt'), 'utf8')) }));
 const results = new Map();
