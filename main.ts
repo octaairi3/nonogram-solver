@@ -79,12 +79,12 @@ const br=bisectRepair();
 if(br)return br;
 G.set(base);fixes=new Map();batches=[];dr.fill(1);dc.fill(1);
 return prop()?1:0};
-const decimate=(damp,batch0,noise,reinf,rng,fresh)=>{if(!prop())return 0;if(!unk())return 1;if(fresh){base=G.slice();fixes=new Map();batches=[]}
+const decimate=(damp,batch0,noise,reinf,rng,fresh,thr=.49)=>{batch0=Math.min(batch0,96);if(!prop())return 0;if(!unk())return 1;if(fresh){base=G.slice();fixes=new Map();batches=[]}
 bp(10,damp,reinf);let batch=batch0,guard=0,lastU=unk(),stall=0;
 while(unk()>0&&guard++<1200&&budget>0){const u=unk();if(u==lastU){if(++stall>=16)break}else{stall=0;lastU=u}
 const cells=[];for(let i=0;i<G.length;i++)if(!G[i])cells.push(i);
 const sc=new Float64Array(G.length);for(const i of cells)sc[i]=ab(i)+rng()*noise;cells.sort((a,b)=>sc[b]-sc[a]);
-let take=0;while(take<cells.length&&take<batch&&ab(cells[take])>0.49)take++;if(!take)take=1;
+let take=0;while(take<cells.length&&take<batch&&ab(cells[take])>thr)take++;if(!take)take=1;
 const save=G.slice(),sdr=dr.slice(),sdc=dc.slice(),bcells=[];
 for(let j=0;j<take;j++){const c=cells[j],v=bel[c]>=.5?1:2;G[c]=v;dr[c/W|0]=1;dc[c%W]=1;bcells.push(c);fixes.set(c,[v,ab(c)])}
 const ok=prop();if(ok&&!unk())return 1;
@@ -126,11 +126,11 @@ const plBranch=()=>{
 let bi=-1,bt=Infinity;
 for(let y=0;y<H;y++){let u=0;for(let x=0;x<W;x++)if(!G[y*W+x])u++;if(!u)continue;if(!totV[y]){totA[y]=dpC(RT[y],y*W,1,W);totV[y]=1}if(totA[y]<bt){bt=totA[y];bi=y}}
 for(let x=0;x<W;x++){let u=0;for(let y=0;y<H;y++)if(!G[y*W+x])u++;if(!u)continue;if(!totV[H+x]){totA[H+x]=dpC(CT[x],x,W,H);totV[H+x]=1}if(totA[H+x]<bt){bt=totA[H+x];bi=H+x}}
-if(bi<0||bt>3000||!bt)return-1;
+if(bi<0||bt>6000||!bt)return-1;
 const isR=bi<H,L=isR?RT[bi]:CT[bi-H],base=isR?bi*W:bi-H,stride=isR?1:W,n=isR?W:H;
 const tot=dpC(L,base,stride,n);
-if(!tot||tot>3000)return-1;
-const pls=enumPl(L,base,stride,n,3000);
+if(!tot||tot>6000)return-1;
+const pls=enumPl(L,base,stride,n,6000);
 const save=G.slice(),sdr=dr.slice(),sdc=dc.slice(),stv=totV.slice();
 for(const[,pl]of pls){rst(save,sdr,sdc);totV.set(stv);
 for(let p=0;p<n;p++){const idx=base+p*stride;G[idx]=pl[p];dr[idx/W|0]=1;dc[idx%W]=1}
@@ -139,11 +139,11 @@ if(budget<=0){rst(save,sdr,sdc);totV.set(stv);return 0}}
 rst(save,sdr,sdc);totV.set(stv);return 0};
 const dfs=()=>{if(budget<=0)return 0;if(!prop())return 0;if(!unk())return 1;
 nodes++;if(nodes%150==0)bp(4,.5,0);
-if(unk()<=1600){const pb=plBranch();if(pb>=0)return pb}
+if(unk()<=2600){const pb=plBranch();if(pb>=0)return pb}
 const cells=[];for(let i=0;i<G.length;i++)if(!G[i])cells.push(i);
 cells.sort((a,b)=>ab(b)-ab(a));
 const save=G.slice(),sdr=dr.slice(),sdc=dc.slice();let best=-1,bs=-1;
-for(let ci=0;ci<cells.length&&ci<12;ci++){const i=cells[ci];if(G[i])continue;const x=i%W,y=i/W|0,ded=[];
+for(let ci=0;ci<cells.length&&ci<48;ci++){const i=cells[ci];if(G[i])continue;const x=i%W,y=i/W|0,ded=[];
 for(const v of[1,2]){rst(save,sdr,sdc);G[i]=v;dr[y]=1;dc[x]=1;chg.length=0;trackChg=1;const ok=prop();trackChg=0;if(ok&&!unk())return 1;ded.push(ok?chg.map(c=>c*2+G[c]-1):null)}
 rst(save,sdr,sdc);
 if(!ded[0]&&!ded[1])return 0;
@@ -161,7 +161,8 @@ let used=0;
 for(let a=0;a<8;a++){const att=ATT[(a+seedOff)%8],attBudget=a==7?total-used:Math.floor((total-used)*(a==0?.55:.5));let attLeft=attBudget;
 G=new Int8Array(W*H);dr=new Uint8Array(H).fill(1);dc=new Uint8Array(W).fill(1);totV=new Uint8Array(H+W);totA=new Float64Array(H+W);bel=new Float64Array(W*H).fill(.5);rm=new Float64Array(W*H).fill(.5);cm=new Float64Array(W*H).fill(.5);field=new Float64Array(W*H);nodes=0;confSet.clear();
 const rng=mulberry((seed^Math.imul(a+seedOff+1,2654435761))>>>0);
-budget=Math.floor(attLeft*.6);const decOk=decimate(att[0],att[1],att[2],att[3],rng,1);attLeft-=Math.floor(attLeft*.6)-Math.max(0,budget);
+if(a%2==1&&attLeft>0&&W*H>3000){const db0=Math.floor(attLeft*.85);budget=db0;prop();bp(10,att[0],att[3]);const dfsOk2=dfs();attLeft-=db0-Math.max(0,budget);if(dfsOk2)return[1,used+attBudget-attLeft];G=new Int8Array(W*H);dr=new Uint8Array(H).fill(1);dc=new Uint8Array(W).fill(1);bel.fill(.5);rm.fill(.5);cm.fill(.5);field.fill(0);nodes=0;confSet.clear();if(attLeft<=0){used+=attBudget-attLeft;continue}}
+budget=Math.floor(attLeft*.6);const decOk=decimate(att[0],att[1],att[2],att[3],rng,1,[.3,.49,.3,.49,.35,.3,.49,.4][(a+seedOff)%8]);attLeft-=Math.floor(attLeft*.6)-Math.max(0,budget);
 if(decOk)return[1,used+attBudget-attLeft];
 for(let repair=0;repair<40&&attLeft>0;repair++){
 const rc=restoreConsistent();if(rc==2)return[1,used+attBudget-attLeft];if(!rc)break;
@@ -181,20 +182,20 @@ if(!G[flipC]){fixes.set(flipC,[flipV,0]);batches.push([[flipC,flipV,0]]);G[flipC
 if(prop()){if(!unk())return[1,used+attBudget-attLeft]}
 else{const br=bisectRepair();if(br==2)return[1,used+attBudget-attLeft];if(!br)break}}
 budget=Math.max(20000,Math.floor(attLeft*.3));const db2=budget;
-const dOk=decimate(att[0],att[1],att[2],att[3],rng,0);attLeft-=db2-Math.max(0,budget);
+const dOk=decimate(att[0],att[1],att[2],att[3],rng,0,[.3,.49,.3,.49,.35,.3,.49,.4][(a+seedOff)%8]);attLeft-=db2-Math.max(0,budget);
 if(dOk)return[1,used+attBudget-attLeft]}
 used+=attBudget-attLeft;if(used>=total)break}
 return[0,used]};
 const puzzles=fs.readdirSync(I).sort().map(id=>{const tx=fs.readFileSync(I+'/'+id+'/puzzle.txt','utf8').trim().split('\n');const[w,h]=tx[0].split(' ').map(Number);return{id,tx,w,h}});
 puzzles.sort((a,b)=>a.w*a.h-b.w*b.h);
-let glob=2000000;const results=new Map();
+let glob=4000000;const results=new Map();
 const runPuzzle=(pz,total,seedOff)=>{W=pz.w;H=pz.h;const cl=l=>l.trim()=='0'?[]:l.trim().split(/\s+/).map(Number);
 RT=pz.tx.slice(1,1+H).map((l,y)=>mk(cl(l),'r'+y));CT=pz.tx.slice(1+H,1+H+W).map((l,x)=>mk(cl(l),'c'+x));cache=new Map();
 const[ok,usedActual]=solvePuzzle(total,seedOff);results.set(pz.id,{ok,G:G.slice(),W,H});return usedActual};
 for(let pi=0;pi<puzzles.length;pi++){const pz=puzzles[pi];let reserve=0;for(let q=pi+1;q<puzzles.length;q++)reserve+=puzzles[q].w*puzzles[q].h*150;
 const total=Math.min(pz.w*pz.h*500,Math.max(pz.w*pz.h*150,glob-reserve));glob-=runPuzzle(pz,total,0)}
-for(let round=0;round<3&&glob>0;round++){const unsolved=puzzles.filter(pz=>!results.get(pz.id).ok);if(!unsolved.length)break;
+for(let round=0;round<4&&glob>0;round++){const unsolved=puzzles.filter(pz=>!results.get(pz.id).ok);if(!unsolved.length)break;
 const share=Math.floor(glob/unsolved.length);if(share<=0)break;
-for(const pz of unsolved){if(glob<=0)break;glob-=runPuzzle(pz,Math.min(share,glob),8+round*8)}}
+for(const pz of unsolved){if(glob<=0)break;glob-=runPuzzle(pz,Math.min(share,glob),8+round*5)}}
 for(const pz of puzzles){const r=results.get(pz.id);fs.mkdirSync(O+'/'+pz.id,{recursive:true});let out='';for(let y=0;y<r.H;y++){for(let x=0;x<r.W;x++)out+=r.G[y*r.W+x]==1?'#':'.';out+='\n'}
 fs.writeFileSync(O+'/'+pz.id+'/solution.txt',out)}
